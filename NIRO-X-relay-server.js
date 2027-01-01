@@ -25,8 +25,17 @@ const NATRO_REPO = "NatroTeam/NatroMacro";
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 let natroState = { status: "idle", icons: 0, error: null };
 const ONLINE_WINDOW_MS = 15000;
-const RETAIN_MS = 12 * 60 * 60 * 1000;
+const RETAIN_MS = 24 * 60 * 60 * 1000;
 
+const SHARED_RETAIN_MS = 7 * 24 * 60 * 60 * 1000;
+function pruneShared(map, save) {
+  const cut = Date.now() - SHARED_RETAIN_MS;
+  let removed = false;
+  for (const id of Object.keys(map)) {
+    if ((map[id].createdAt || 0) < cut) { delete map[id]; removed = true; }
+  }
+  if (removed) save();
+}
 function retained(st) {
   const t = Math.max(st.lastScriptContact || 0, st.updatedAt || 0);
   return t > 0 && Date.now() - t <= RETAIN_MS;
@@ -891,12 +900,14 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === "/api/combos" && req.method === "GET") {
+    pruneShared(combos, scheduleComboSave);
     const list = Object.values(combos).sort((a, b) => b.createdAt - a.createdAt).slice(0, 100)
       .map((c) => ({ id: c.id, name: c.name, author: c.author, bees: c.hive.length, hive: c.hive, createdAt: c.createdAt }));
     return sendJson(res, 200, { combos: list });
   }
 
   if (pathname.startsWith("/api/combos/") && req.method === "GET") {
+    pruneShared(combos, scheduleComboSave);
     const id = pathname.slice("/api/combos/".length);
     const c = combos[id];
     if (!c) return sendJson(res, 404, { error: "Combo not found" });
@@ -925,12 +936,14 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === "/api/configs" && req.method === "GET") {
+    pruneShared(configs, scheduleConfigSave);
     const list = Object.values(configs).sort((a, b) => b.createdAt - a.createdAt).slice(0, 200)
       .map((c) => ({ id: c.id, name: c.name, author: c.author, size: c.size, createdAt: c.createdAt }));
     return sendJson(res, 200, { configs: list });
   }
 
   if (pathname.startsWith("/api/configs/") && req.method === "GET") {
+    pruneShared(configs, scheduleConfigSave);
     const c = configs[pathname.slice("/api/configs/".length)];
     if (!c) return sendJson(res, 404, { error: "Config not found" });
     return sendJson(res, 200, { id: c.id, name: c.name, author: c.author, createdAt: c.createdAt, data: c.data });
