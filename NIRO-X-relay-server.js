@@ -596,7 +596,7 @@ function postDiscordFile(hookUrl, content, png) {
   return new Promise((resolve, reject) => {
     const u = new URL(hookUrl);
     const boundary = "----NIROX" + crypto.randomBytes(8).toString("hex");
-    const meta = JSON.stringify({ username: "Feather", content, avatar_url: "https://feather-dashboard.onrender.com/NIRO-X_Logo.png" });
+    const meta = JSON.stringify({ username: "Feather", content, avatar_url: "https://feather-dashboard.onrender.com/feather-x_Logo.png" });
     const head = Buffer.from(
       "--" + boundary + "\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n" + meta +
       "\r\n--" + boundary + "\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"niro-x-graphs.png\"\r\nContent-Type: image/png\r\n\r\n"
@@ -742,8 +742,8 @@ const server = http.createServer(async (req, res) => {
     return res.end(LOGO_SVG);
   }
 
-  if (["/NIRO-X_Logo.png", "/NIRO-X_Logo.png"].includes(pathname) && req.method === "GET") {
-    const candidates = [path.join(__dirname, "NIRO-X_Logo.png"), path.join(__dirname, "NIRO-X_Logo.png")];
+  if (["/feather-x_Logo.png", "/NIRO-X_Logo.png"].includes(pathname) && req.method === "GET") {
+    const candidates = [path.join(__dirname, "feather-x_Logo.png"), path.join(__dirname, "NIRO-X_Logo.png")];
     const found = candidates.find((f) => fs.existsSync(f));
     if (!found) {
       res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=3600" });
@@ -753,8 +753,8 @@ const server = http.createServer(async (req, res) => {
     return fs.createReadStream(found).pipe(res);
   }
 
-  if (pathname === "/NIRO-X_Favicon.png" && req.method === "GET") {
-    const favFile = path.join(__dirname, "NIRO-X_Favicon.png");
+  if (pathname === "/feather-x_Favicon.png" && req.method === "GET") {
+    const favFile = path.join(__dirname, "feather-x_Favicon.png");
     if (!fs.existsSync(favFile)) return sendJson(res, 404, { error: "Favicon not found" });
     res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" });
     return fs.createReadStream(favFile).pipe(res);
