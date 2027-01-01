@@ -1,0 +1,16 @@
+{
+  "name": "feather-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Self-hosted Feather Dashboard and relay server",
+  "main": "NIRO-X-relay-server.js",
+  "scripts": {
+    "start": "node NIRO-X-relay-server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.65"
+  }
+}
