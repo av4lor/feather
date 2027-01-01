@@ -20,7 +20,7 @@ const MAX_CONFIG_BYTES = 400000;
 const MAX_COMBOS = 2000;
 const MAX_COMBOS_PER_KEY = 200;
 const NATRO_DIR = path.join(__dirname, "assets", "natro");
-const DASHBOARD_URL = process.env.NIROX_DASHBOARD_URL || "https://niro-x.onrender.com/";
+const DASHBOARD_URL = process.env.NIROX_DASHBOARD_URL || "https://feather-dashboard.onrender.com/";
 const NATRO_REPO = "NatroTeam/NatroMacro";
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 let natroState = { status: "idle", icons: 0, error: null };
@@ -576,7 +576,7 @@ function postDiscordFile(hookUrl, content, png) {
   return new Promise((resolve, reject) => {
     const u = new URL(hookUrl);
     const boundary = "----NIROX" + crypto.randomBytes(8).toString("hex");
-    const meta = JSON.stringify({ username: "Feather", content, avatar_url: "https://niro-x.onrender.com/NIRO-X_Logo.png" });
+    const meta = JSON.stringify({ username: "Feather", content, avatar_url: "https://feather-dashboard.onrender.com/NIRO-X_Logo.png" });
     const head = Buffer.from(
       "--" + boundary + "\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n" + meta +
       "\r\n--" + boundary + "\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"niro-x-graphs.png\"\r\nContent-Type: image/png\r\n\r\n"
