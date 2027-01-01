@@ -745,7 +745,7 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(graphFile).pipe(res);
     }
   }
-  if ((pathname.startsWith("/assets/planters/") || pathname.startsWith("/assets/nectars/") || pathname.startsWith("/assets/fields/") || pathname.startsWith("/assets/sprites/") || pathname.startsWith("/assets/hivefaces/")) && req.method === "GET") {
+  if ((pathname.startsWith("/assets/planters/") || pathname.startsWith("/assets/nectars/") || pathname.startsWith("/assets/fields/") || pathname.startsWith("/assets/sprites/") || pathname.startsWith("/assets/hivefaces/") || pathname.startsWith("/assets/amulets/")) && req.method === "GET") {
     let decodedPath = pathname;
     try { decodedPath = decodeURIComponent(pathname); } catch {}
     const rel = decodedPath.replace(/^\/+/, "");
