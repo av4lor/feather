@@ -3,6 +3,8 @@ const https = require("https");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const SNAPSHOT_DIR = path.join(__dirname, "snapshots");
+const MAX_SNAPSHOTS = 500;
 const statCard = require("./statcard.js");
 let report = null;
 try { report = require("./report.js"); } catch (e) { console.log("report renderer unavailable: " + (e && e.message)); }
@@ -283,6 +285,15 @@ async function spriteLookupNatro(name, kind) {
     if (buf) return buf;
   }
   return null;
+}
+
+function findAssetByName(dir, base) {
+  const norm = (v) => String(v).toLowerCase().replace(/\.(png|webp|svg)$/, "").replace(/[^a-z0-9]/g, "").replace(/(field|patch|forest)$/, "");
+  try {
+    const want = norm(base);
+    const hit = fs.readdirSync(dir).find((f) => norm(f) === want);
+    return hit ? path.join(dir, hit) : null;
+  } catch { return null; }
 }
 
 function resolveLocalAssetFallback(name) {
@@ -642,6 +653,17 @@ function newConfigId() {
   return id;
 }
 
+function reviewerHash(key) {
+  return crypto.createHash("sha256").update(String(key)).digest("hex").slice(0, 24);
+}
+
+function reviewSummary(c) {
+  const list = Array.isArray(c.reviews) ? c.reviews : [];
+  const count = list.length;
+  const avg = count ? Math.round((list.reduce((s, v) => s + v.rating, 0) / count) * 10) / 10 : 0;
+  return { rating: avg, reviewCount: count };
+}
+
 function cleanText(v, max) {
   return String(v == null ? "" : v).replace(/[<>]/g, "").trim().slice(0, max);
 }
@@ -759,7 +781,8 @@ const server = http.createServer(async (req, res) => {
     try { decodedPath = decodeURIComponent(pathname); } catch {}
     const rel = decodedPath.replace(/^\/+/, "");
     const safeBase = path.join(__dirname, "assets");
-    const target = path.resolve(__dirname, rel);
+    let target = path.resolve(__dirname, rel);
+    if (!fs.existsSync(target)) target = findAssetByName(path.dirname(target), path.basename(target)) || target;
     if (target.startsWith(safeBase + path.sep) && fs.existsSync(target) && fs.statSync(target).isFile()) {
       const ext = path.extname(target).toLowerCase();
       const mime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : ext === ".svg" ? "image/svg+xml" : "application/octet-stream";
@@ -777,6 +800,7 @@ const server = http.createServer(async (req, res) => {
     const real = natroLookup(name, kind);
     let file = real ? path.join(NATRO_DIR, real + ".png") : null;
     if (!file || !fs.existsSync(file)) file = resolveLocalAssetFallback(name);
+    if (!file || !fs.existsSync(file)) file = findAssetByName(NATRO_DIR, name + ".png");
     if (!file || !fs.existsSync(file)) {
       // Items must come from real icon PNGs only. The sprite-sheet crop fallback picks the wrong
       // cells (coloured backgrounds), so it is skipped for item icons.
@@ -789,6 +813,37 @@ const server = http.createServer(async (req, res) => {
     if (!file || !fs.existsSync(file)) return sendJson(res, 404, { error: "Asset not found" });
     res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400", "Access-Control-Allow-Origin": "*" });
     return fs.createReadStream(file).pipe(res);
+  }
+
+  if (pathname === "/api/snapshot" && req.method === "POST") {
+    const key = getKeyFromReq(req, fullUrl);
+    const state = key ? userStates[key] : null;
+    if (!state) return sendJson(res, 404, { error: "Unknown key or no script data yet" });
+    await waitForNatro(25000);
+    let png = null;
+    if (report && report.graphs) {
+      try { png = await report.graphs(state); } catch (e) { console.log("snapshot render failed: " + (e && e.message)); png = null; }
+    }
+    if (!png) png = statCard.render(state);
+    const id = crypto.randomBytes(12).toString("hex");
+    try {
+      fs.mkdirSync(SNAPSHOT_DIR, { recursive: true });
+      fs.writeFileSync(path.join(SNAPSHOT_DIR, id + ".png"), png);
+      const files = fs.readdirSync(SNAPSHOT_DIR).filter((f) => f.endsWith(".png")).map((f) => ({ f, t: fs.statSync(path.join(SNAPSHOT_DIR, f)).mtimeMs })).sort((a, b) => b.t - a.t);
+      files.slice(MAX_SNAPSHOTS).forEach((x) => { try { fs.unlinkSync(path.join(SNAPSHOT_DIR, x.f)); } catch {} });
+    } catch (e) {
+      return sendJson(res, 500, { error: "Could not save snapshot" });
+    }
+    const base = "https://" + (req.headers.host || "feather-dashboard.onrender.com");
+    return sendJson(res, 200, { url: base + "/snapshots/" + id + ".png", id });
+  }
+
+  const snapMatch = pathname.match(/^\/snapshots\/([a-f0-9]{24})\.png$/);
+  if (snapMatch && req.method === "GET") {
+    const file = path.join(SNAPSHOT_DIR, snapMatch[1] + ".png");
+    if (!fs.existsSync(file)) return sendJson(res, 404, { error: "Snapshot not found" });
+    res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=31536000, immutable", "Access-Control-Allow-Origin": "*" });
+    return res.end(fs.readFileSync(file));
   }
 
   if ((pathname === "/api/graph.png" || pathname === "/api/report.png") && req.method === "GET") {
@@ -902,8 +957,44 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/api/combos" && req.method === "GET") {
     pruneShared(combos, scheduleComboSave);
     const list = Object.values(combos).sort((a, b) => b.createdAt - a.createdAt).slice(0, 100)
-      .map((c) => ({ id: c.id, name: c.name, author: c.author, bees: c.hive.length, hive: c.hive, createdAt: c.createdAt }));
+      .map((c) => ({ id: c.id, name: c.name, author: c.author, bees: c.hive.length, hive: c.hive, createdAt: c.createdAt, ...reviewSummary(c) }));
     return sendJson(res, 200, { combos: list });
+  }
+
+  if (/^\/api\/combos\/[A-Za-z0-9_-]+\/reviews$/.test(pathname) && req.method === "GET") {
+    const c = combos[pathname.split("/")[3]];
+    if (!c) return sendJson(res, 404, { error: "Combo not found" });
+    const mineKey = getKeyFromReq(req, fullUrl);
+    const mineHash = keyAllowed(mineKey) ? reviewerHash(mineKey) : null;
+    const reviews = (c.reviews || []).slice().sort((a, b) => b.updatedAt - a.updatedAt).map((v) => ({
+      author: v.author, rating: v.rating, text: v.text, createdAt: v.createdAt, updatedAt: v.updatedAt, mine: v.reviewer === mineHash,
+    }));
+    return sendJson(res, 200, { ...reviewSummary(c), reviews });
+  }
+
+  if (/^\/api\/combos\/[A-Za-z0-9_-]+\/reviews$/.test(pathname) && req.method === "POST") {
+    const body = await readBody(req);
+    const key = getKeyFromReq(req, fullUrl, body);
+    if (!keyAllowed(key)) { remoteFail(req); return sendJson(res, 401, { error: "Connect your dashboard key to review" }); }
+    const c = combos[pathname.split("/")[3]];
+    if (!c) return sendJson(res, 404, { error: "Combo not found" });
+    if (c.owner === key) return sendJson(res, 403, { error: "You can't review your own combo" });
+    const rating = Math.floor(Number(body.rating));
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) return sendJson(res, 400, { error: "Rating must be 1 to 5" });
+    const text = cleanText(body.text, 300);
+    const reviewer = reviewerHash(key);
+    const st = userStates[key] || {};
+    const now = Date.now();
+    c.reviews = Array.isArray(c.reviews) ? c.reviews : [];
+    const existing = c.reviews.find((v) => v.reviewer === reviewer);
+    if (existing) {
+      existing.rating = rating; existing.text = text; existing.updatedAt = now;
+      existing.author = cleanText(st.username, 32) || "anonymous";
+    } else {
+      c.reviews.push({ reviewer, author: cleanText(st.username, 32) || "anonymous", rating, text, createdAt: now, updatedAt: now });
+    }
+    scheduleComboSave();
+    return sendJson(res, 200, { ok: true, ...reviewSummary(c) });
   }
 
   if (pathname.startsWith("/api/combos/") && req.method === "GET") {
